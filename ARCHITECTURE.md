@@ -23,18 +23,22 @@ A estrutura combina **prefixos numéricos `NN_NOME`** para ordenação determin�
 
 ```
 vault/
-├── 00_SISTEMA/                            # meta: documentação, templates, scripts e anexos
+├── 00_SISTEMA/                            # meta: documentação, templates, scripts, views e anexos
 │   ├── 00_DOCUMENTACOES/
-│   │   └── 01_VAULT/
-│   │       ├── PUBLICO/                   # esta pasta — espelhada em repo público
-│   │       │   ├── README.md
-│   │       │   ├── ARCHITECTURE.md
-│   │       │   └── CLAUDE.md
-│   │       └── PRIVADO/                   # documentação e prompts internos
-│   ├── 01_TEMPLATES/                      # templates do Obsidian (Templater)
+│   │   ├── 01_VAULT/
+│   │   │   ├── PUBLICO/                   # esta pasta — espelhada em repo público
+│   │   │   │   ├── README.md
+│   │   │   │   ├── ARCHITECTURE.md
+│   │   │   │   └── CLAUDE.md
+│   │   │   └── PRIVADO/                   # documentação e prompts internos
+│   │   └── 02_SISTEMA/                    # docs modulares de referência lidos sob demanda pelos agentes
+│   ├── 01_TEMPLATES/                      # templates do Obsidian (Templater, {{VAR}}, Web Clipper JSON)
 │   ├── 02_SCRIPTS/                        # scripts Python e shell de manutenção
+│   │   ├── TESTS/                         # suíte automatizada isolada (nunca toca o vault real)
+│   │   └── LEGADO/                        # utilitários históricos de importação/correção pontual
 │   ├── 03_ANEXOS/                         # binários (Canvas, Excalidraw, PDFs, áudios)
-│   └── 04_ESTADO/SESSOES/                 # sessões de agente ATIVAS (um JSON por sessão; auto-gerado, não editar)
+│   ├── 04_ESTADO/SESSOES/                 # sessões de agente ATIVAS (um JSON por sessão; auto-gerado, não editar)
+│   └── 05_VIEWS/                          # views DataviewJS reutilizáveis (ex.: painel-contexto)
 ├── 10_CALENDARIO/                         # notas periódicas
 │   ├── 01_DAILY/                          # YYYY/MM/YYYY-MM-DD.md
 │   ├── 02_WEEKLY/                         # YYYY/YYYY-Www.md
@@ -49,10 +53,8 @@ vault/
 │   │   └── CONCURSOS/                     # preparação para concursos (convenção de nomes própria — §3)
 │   ├── FAMILIA/                           # contexto familiar; subpasta por pessoa (conteúdo de terceiros — sempre privado)
 │   ├── FINANCAS/                          # planejamento financeiro
-│   ├── GARAGEM/                           # manutenção de bens duráveis (placeholder — dir vazio)
 │   ├── HOME/                              # manutenção, reparos e organização da casa
 │   ├── SAUDE/                             # métricas, exames, rotinas, análises
-│   ├── TRABALHO/                          # responsabilidades contínuas do trabalho (placeholder — dir vazio)
 │   └── VAULT/                             # meta-manutenção do vault (sessões, tarefas, decisões, pesquisas)
 ├── 40_RECURSOS/                           # referências, biblioteca, material durável
 │   ├── LEGADO/                            # destino de importações de outros sistemas
@@ -122,18 +124,34 @@ data: 2025-03-14
 data_atualizacao: 2025-03-14 09:30
 tipo: daily | weekly | monthly | yearly | projeto | sessao | sessao-vault |
       decisao | pesquisa | tarefa | saude | analise-saude | legado |
-      webclipper | moc | documentacao | auditoria
-status: ideia | pendente | planejamento | execucao | revisar | concluido | arquivado
+      webclipper | moc | documentacao | auditoria | referencia | nota
+status: ideia | pendente | planejamento | execucao | pausado | revisar |
+        vigente | proposto | decidido | superado | concluido | arquivado
 tags: []
 ---
 ```
 
+**Matriz canônica `tipo × status` (fechada, masculino/neutro, sem sinônimos):**
+
+| `tipo` | Status permitidos | Default |
+|---|---|---|
+| `tarefa` | `pendente`, `execucao`, `concluido`, `arquivado` | `pendente` |
+| `decisao` | `proposto`, `decidido`, `superado`, `arquivado` | `decidido` |
+| `pesquisa` | `revisar`, `concluido`, `superado`, `arquivado` | `revisar` |
+| `documentacao` | `revisar`, `vigente`, `superado`, `arquivado` | `vigente` |
+| `auditoria` | `revisar`, `concluido`, `arquivado` | `concluido` |
+| `projeto` | `ideia`, `planejamento`, `execucao`, `pausado`, `concluido`, `arquivado` | `planejamento` |
+| `moc` | `vigente`, `arquivado` | `vigente` |
+| `sessao` / `sessao-vault` | `concluido` | `concluido` |
+| `nota` / `referencia` / `webclipper` / `troubleshooting` / `poc` / `snippet` | `revisar`, `vigente`, `concluido`, `arquivado` | `revisar` |
+| `daily` / `weekly` / `monthly` / `yearly` | *(sem campo `status`)* | — |
+
 **Campos por tipo de nota:**
 
 - **Daily:** acrescenta `dia_semana`.
-- **Sessão de projeto:** acrescenta `hora`, `session_id`, `branch`, `mensagens`, `projeto: <slug>`.
+- **Sessão de projeto e notas criadas durante sessões:** acrescentam `hora` (usada por `itens_hoje.py --apos` para listar itens criados na sessão), `session_id`, `branch`, `mensagens`, `projeto: <slug>`.
 - **Notas dentro de `20_PROJETOS/...`:** **obrigatoriamente** `projeto: <slug>` no frontmatter. Slug = nome da pasta mais profunda do projeto. Tarefas inline (checkbox) usam as tags `#projeto/<slug>` + `#tipo/tarefa`. A tag `#projeto/<slug>` é obrigatória em toda tarefa inline, inclusive quando a tarefa já está dentro do path natural do projeto — requisito do `group by function` nas queries de MOC.
-- **Arquivo-índice `_PROJETO.md`:** além dos campos comuns, carrega `repo_local` (caminho absoluto do repositório no FS local), `repo_git` (URL HTTPS do remote git, vazia quando não houver `.git` ou remote configurado), `claude_context` (caminho do `.claude/CLAUDE.md` do repositório) e `aliases: [<slug>]`. Projetos só-vault podem ter os três primeiros vazios. O alias é o que permite referenciar o hub como `[[<slug>]]` a partir de qualquer nota do projeto — é o mecanismo que liga sessões, decisões e tarefas ao hub sem caminho absoluto; um hub sem alias deixa todos esses links sem resolver. Emitido pelo template desde 2026-08-12.
+- **Arquivo-índice `_PROJETO.md`:** além dos campos comuns, carrega `painel: v1`, `estado`, `proximo_marco`, `ultima_sessao` (estado vivo lido no arranque da sessão), `repo_local` (caminho absoluto do repositório no FS local), `repo_git` (URL HTTPS do remote git, vazia quando não houver `.git` ou remote configurado), `claude_context` (caminho do `.claude/CLAUDE.md` do repositório) e `aliases: [<slug>]`. Projetos em `execucao` mantêm também uma seção `## Arquitetura` com diagrama Mermaid conciso (descontado do teto de linhas do painel). Projetos só-vault podem ter os campos de repo vazios. O alias é o que permite referenciar o hub como `[[<slug>]]` a partir de qualquer nota do projeto — é o mecanismo que liga sessões, decisões e tarefas ao hub sem caminho absoluto; um hub sem alias deixa todos esses links sem resolver. Emitido pelo template desde 2026-08-12.
 - **Notas dentro de `30_AREAS/...`:** **obrigatoriamente** `area: <slug>` no frontmatter. Slug = nome da subpasta de área em minúsculas (ex.: `area: saude`, `area: vault`). Regra simétrica à de `projeto: <slug>`; aplica-se a notas operacionais (tarefas, decisões, pesquisas) dentro da área. Tarefas inline dentro de `30_AREAS/` usam `#area/<slug>` — mesma obrigatoriedade da regra de `20_PROJETOS/`. MOCs e sub-MOCs auto-gerados ficam isentos.
 - **Pesquisa:** acrescenta `notebook_id`, `fontes`.
 - **Saúde:** notas da área de saúde possuem campos numéricos para acompanhamento longitudinal (métricas físicas, sinais vitais, atividade). Os campos específicos não aparecem nesta documentação por convenção de privacidade.
@@ -187,7 +205,7 @@ Editor → template do tipo correspondente → grava em `99_INBOX/` quando a cla
 
 ### 5.2 Captura via web clipper
 
-Extensão de navegador grava em `99_INBOX/` com `tipo: webclipper` e `tags: [origem/webclipper]`, preservando URL de origem e timestamp.
+Extensão de navegador configurada via template JSON importável (`00_SISTEMA/01_TEMPLATES/WEBCLIPPER-BROWSER.json`) grava em `99_INBOX/NOTAS/` com `data`, `data_atualizacao`, `tipo: webclipper`, `status: revisar` e `tags: [origem/webclipper, tipo/webclipper, inbox]`, preservando URL de origem e timestamp.
 
 ### 5.3 Captura via pesquisa externa (NotebookLM)
 
@@ -234,13 +252,18 @@ Skills `/capturar` (fato, ideia, tarefa) e `/decidir` (ADR) criam a nota já na 
 | `LEGADO.md`                    | `legado`         | Stub para conteúdo importado de outro sistema               |
 | `MOC_PROJETO_GERAL.md`         | `moc`            | Mapa geral de projetos por contexto                         |
 | `MOC_PROJETO_INDIVIDUAL.md`    | `projeto`        | Mapa individual de projeto com tarefas e queries            |
-| `CLAUDE-PROJETO-TECNICO.md`    | `documentacao`   | Modelo de `.claude/CLAUDE.md` para projetos técnicos        |
+| `PAINEL-MOC.md`                | `moc`            | Hub enxuto no padrão Painel v1 para áreas e seções          |
+| `VISAO.md`                     | `moc`            | Nota irmã `_VISAO.md` com queries completas e referência    |
+| `WEBCLIPPER-BROWSER.json`      | `webclipper`     | Template importável da extensão Obsidian Web Clipper        |
+| `CLAUDE-PROJETO-TECNICO.md`    | `documentacao`   | Modelo de `.claude/CLAUDE.md` com bloco `vault-gerenciado`  |
 
 **Convenção — dois mecanismos.** Templater (`<% %>`) é resolvido pelo Obsidian na criação manual da nota, e é o único mecanismo nos templates de MOC e no modelo de `.claude/CLAUDE.md`. Placeholders `{{VARIAVEL}}` são resolvidos por um carregador embutido nos scripts e são **obrigatórios** em todo template consumido por automação — migrá-los para Templater quebraria a geração, já que os scripts não executam Templater. Os dois convivem no mesmo arquivo: o carregador também resolve as expressões de data mais comuns do Templater.
 
+**Política de 3 Camadas de Memória IA e `CLAUDE.md` modular.** A memória dos agentes divide-se em três camadas sem sobreposição: (1) **Repo git** (`CLAUDE.md` enxuto + tabela de despacho + `AGENTS.md` + `docs/`) guarda contratos e invariantes do código; (2) **Vault Obsidian** (SSOT compartilhado entre Claude Code e Antigravity CLI) guarda estado vivo (`_PROJETO.md`), `_HANDOFF.md`, `ARMADILHAS.md`, `DECISOES/`, `SESSOES/` e `TAREFAS/`, lidos no arranque por `contexto_projeto.py` (< 1.500 tokens); (3) **Cache local do CLI** permanece efêmero e nunca é fonte única de verdade. O `.claude/CLAUDE.md` do próprio vault segue o mesmo princípio: núcleo inegociável enxuto (~70 linhas) com tabela de despacho apontando para os documentos modulares em `00_SISTEMA/00_DOCUMENTACOES/02_SISTEMA/`, garantindo paridade entre os dois CLIs sem depender de globs exclusivos de uma engine.
+
 **Placeholders no frontmatter exigem aspas.** No frontmatter, todo placeholder vai citado (`campo: "{{VARIAVEL}}"`); no corpo da nota, sem aspas. Sem as aspas, `campo: {{VARIAVEL}}` é YAML ambíguo — o parser interpreta como um mapping cuja chave é outro mapping, e qualquer ferramenta que re-serialize o frontmatter corrompe o template em silêncio. O carregador consome as aspas ao substituir, preservando o tipo nativo do valor (campo numérico continua numérico na nota gerada); placeholder sem valor permanece literal e emite aviso, e as aspas garantem que o frontmatter siga válido mesmo nesse caso.
 
-**Templates project-scoped injetam contexto.** `PROJETO`, `SESSAO-PROJETO`, `DECISAO`, `PESQUISA`, `TAREFA`, `DOCUMENTACAO` e `AUDITORIA` emitem, além do campo `projeto: <slug>`, a tag de contexto `projeto/<slug>` em `tags:` e a linha `> **Projeto:** [[<slug>]]` no corpo. A tag garante o agrupamento nas queries de MOC; a linha no corpo liga a nota ao hub e a mantém fora do conjunto de notas órfãs no grafo. O carregador injeta também `{{ENGINE}}` por padrão em qualquer template, de modo que `engine:` e `origem/<engine>` saiam corretos seja qual for o CLI que criou a nota.
+**Templates project-scoped e area-scoped injetam contexto.** `PROJETO`, `SESSAO-PROJETO`, `DECISAO` (default `status: decidido`), `PESQUISA`, `TAREFA` (suporta `projeto:` ou `area:`), `DOCUMENTACAO` e `AUDITORIA` emitem o campo e a tag de contexto (`projeto/<slug>` ou `area/<slug>`) e o link de retorno ao hub (`[[<slug>]]` ou `[[MOC-<area>]]`) no corpo, mantendo a nota fora do conjunto de órfãs no grafo. O carregador injeta também `{{ENGINE}}` e `hora:` por padrão, de modo que proveniência e ordenação intradiária saiam corretas em qualquer CLI.
 
 **Tag de contexto derivada da categoria.** A tag `contexto/<valor>` dos templates de projeto é resolvida a partir da categoria da pasta (`PESSOAL` → `contexto/pessoal`, `PROFISSIONAL` → `contexto/profissional`), não fixada no template. Categoria não reconhecida cai em `profissional` com aviso explícito.
 
@@ -257,10 +280,10 @@ Skills `/capturar` (fato, ideia, tarefa) e `/decidir` (ADR) criam a nota já na 
 | Componente                                | Papel                                                                  |
 |-------------------------------------------|------------------------------------------------------------------------|
 | Obsidian + Local REST API (plugin, com servidor MCP nativo) | Editor primário; endpoint local **e** servidor MCP consumido pelos agentes, sem ponte intermediária; transporte local, credencial por máquina |
-| Obsidian — Templater                      | Engine de templates                                                    |
-| Obsidian — Dataview                       | Queries em MOCs e listas dinâmicas                                     |
+| Obsidian — Templater                      | Engine de templates (`trigger_on_file_creation` habilitado para `10_CALENDARIO/01_DAILY`) |
+| Obsidian — Dataview                       | Queries em MOCs, views reutilizáveis (`00_SISTEMA/05_VIEWS/`) e listas dinâmicas |
 | Obsidian — Tasks                          | Indexação de tarefas inline                                            |
-| Obsidian — Bases                          | Banco de dados de notas; `BASE-home.base` (raiz) indexa notas de `20_PROJETOS/` agrupadas por `projeto`, excluindo templates e arquivados |
+| Obsidian — Bases                          | Banco de dados de notas; `BASE-home.base` (raiz) indexa projetos, tarefas-nota e áreas ativas, excluindo templates e arquivados |
 | Obsidian — Tracker                        | Gráficos longitudinais a partir de frontmatter                         |
 | Obsidian — Contribution Graph             | Heatmaps anuais (consistência de hábitos, contagem por dia)            |
 | Obsidian — Linter                         | Mantém `data_atualizacao` consistente                                  |
@@ -268,7 +291,8 @@ Skills `/capturar` (fato, ideia, tarefa) e `/decidir` (ADR) criam a nota já na 
 | Obsidian Sync                             | Sync do conteúdo entre dispositivos (notas, scripts, templates, `.obsidian/`); **não** carrega dotfiles; conflitos como *conflict file*, nunca merge automático (§9) |
 | Google Drive                              | Sync de arquivos entre dispositivos, coexistindo com o Obsidian Sync   |
 | Claude Code (CLI)                         | Manutenção do vault e desta documentação; skills locais em `.claude/skills/`, subagents em `.claude/agents/` |
-| Antigravity CLI                           | Segundo agente sobre o mesmo contexto: `.agents/rules/` aponta para o `CLAUDE.md` do vault, `.agents/skills.json` registra `.claude/skills/` (as skills viram slash commands), `.agents/agents/` carrega custom agents |
+| Antigravity CLI                           | Segundo agente sobre o mesmo contexto: `.agents/rules/` aponta para o `CLAUDE.md` do vault, `.agents/skills.json` registra `.claude/skills/` (as skills viram slash commands), `.agents/agents/` carrega custom agents; scripts CLI operam diretamente sobre `$VAULT_ROOT` sem depender de MCP |
+| Biblioteca base `vault_ops.py` + `TESTS/` | Núcleo Python stdlib pura (escrita atômica, travas, política fail-closed de privacidade e redação) coberto por suíte automatizada isolada em `00_SISTEMA/02_SCRIPTS/TESTS/` |
 | Subagent `privacy-reviewer`               | Auditor isolado de privacidade para conteúdo candidato a publicação; existe nos dois CLIs (subagent no Claude Code, custom agent no Antigravity) com corpo idêntico |
 | Repositório git privado (pastas de IA)    | Transporte entre máquinas de `.claude/`, `.agents/` e do contexto global do usuário, que o Obsidian Sync ignora; script bidirecional com manifesto de checksums e bootstrap por máquina (§9) |
 | NotebookLM                                | Pesquisa externa cujo resultado é consolidado como nota                |
@@ -299,7 +323,7 @@ Credenciais, tokens, hosts e endpoints internos **não** aparecem nesta document
 
 **Tags de contexto obrigatórias.** Toda **nota** criada ou editada em `20_PROJETOS/`, `30_AREAS/` ou `40_RECURSOS/` deve carregar a tag de contexto correspondente (`projeto/<slug>`, `area/<slug>` ou `recurso/<slug>`) no frontmatter, **e** toda tarefa inline deve repeti-la na própria linha (`#projeto/<slug>` etc.). Requisito do `group by function` nas queries de MOC — sem a tag, a nota ou tarefa cai no grupo `(sem contexto)` em vez do agrupamento correto, mesmo estando no path certo. Notas em `40_RECURSOS/LEGADO/` são isentas. Os templates emitem a tag automaticamente; notas criadas fora deles precisam da tag manual.
 
-**Convenção interna por hub.** Áreas com muitas subdivisões podem usar uma família de tag local fora das oficiais — o caso atual é `saude/<subarea>` (notas em `30_AREAS/SAUDE/METRICAS/`), com subáreas nomeadas pela métrica ou rotina acompanhada (ex.: `diario`, `sono`, `treino`). Funciona como recorte visual; queries quantitativas se apoiam em `tipo` + path scope, não em tag.
+**Convenção interna por hub.** Áreas com muitas subdivisões podem usar uma família de tag local fora das oficiais — por exemplo, uma família `<area>/<subarea>` (ex. fictício: `saude/registro`, `saude/rotina`) para recorte visual; queries quantitativas se apoiam em `tipo` + path scope, não em tag.
 
 ---
 
@@ -319,12 +343,12 @@ Cada pasta de primeiro nível possui um arquivo-índice `MOC-<nome>.md` na sua r
 
 Hubs de área seguem o mesmo padrão `MOC-<nome>.md` na raiz da subpasta. Exemplos vigentes: `30_AREAS/SAUDE/MOC-saude.md` (com sub-MOCs auto-gerados `_DASHBOARD.md` e `_INDICE.md` na subpasta de integração de `METRICAS/`); `30_AREAS/VAULT/MOC-vault.md` (hub de meta-manutenção do vault, com queries para tarefas/decisões/pesquisas internas e listagem das sessões de manutenção em `30_AREAS/VAULT/SESSOES/`); `30_AREAS/CARREIRA/MOC-carreira.md` (hub de desenvolvimento profissional, com queries para tarefas/decisões/pesquisas e sessões em `30_AREAS/CARREIRA/SESSOES/`); `30_AREAS/FINANCAS/MOC-financas.md` (hub de planejamento financeiro, com queries para tarefas/decisões/pesquisas e sessões em `30_AREAS/FINANCAS/SESSOES/`); `30_AREAS/HOME/MOC-home.md` (hub de manutenção, reparos e organização da casa, com subpasta `TAREFAS/` para notas de tarefa e queries Tasks/Dataview por tag `#area/home`). A estrutura interna de subpastas fica livre por área — cada uma organiza conforme a natureza do conteúdo (subáreas temáticas em SAUDE; subpastas por tipo de nota em VAULT, CARREIRA e FINANCAS, incluindo `SESSOES/` própria de cada área). Pastas em `40_RECURSOS/LEGADO/` provenientes de importação de outros sistemas podem manter MOCs próprios herdados da estrutura original, sem necessariamente seguir o padrão de hub de área.
 
-**Padrão de duas seções em MOCs.** Todo MOC e `_PROJETO.md` dos contextos `20_PROJETOS/`, `30_AREAS/` e `40_RECURSOS/` segue um padrão de duas seções de tarefas:
+**Padrão Painel v1 + `_VISAO.md`.** Todo MOC e `_PROJETO.md` segue um layout leve e padronizado (validado por `painel_check.py`):
 
-1. **`## Tarefas pendentes`** — plugin Tasks; filtra `not done` por path + tag de contexto. MOCs de contexto específico usam `group by function` para agrupar tarefas pela família de tag do contexto (ex.: `group by function task.tags.find(t => t.startsWith('#projeto/')) ?? '(sem contexto)'`), garantindo que cada tarefa apareça em um único grupo mesmo com múltiplas tags.
-2. **`## Tarefas pendentes tipo notas`** — Dataview `LIST` + `SORT`; lista plana de wikilinks para notas com `tipo = "tarefa" AND status = "pendente"` no escopo do contexto. Sem `GROUP BY` — cada item é um link clicável direto ao nome da nota.
+1. **Hub enxuto (`painel: v1`, `≤ 90` linhas úteis descontando blocos Mermaid):** resumo de contexto, diagrama `## Arquitetura` (Mermaid, recomendado para projetos em `execucao`), bloco `## Painel` renderizado pela view reutilizável `00_SISTEMA/05_VIEWS/painel-contexto/view.js`, seção `## Foco agora` (Tasks com `limit 7`), seção `## Navegacao` com link para o `_VISAO.md` irmão e seção `## Recentes` (Dataview com `LIMIT 5`).
+2. **Nota irmã `_VISAO.md`:** concentra as queries completas de tarefas inline (`group by function` pela tag de contexto), tarefas-nota (`tipo = "tarefa"`), decisões, pesquisas, documentação e histórico, mantendo o hub principal rápido para leitura humana e barato em tokens para os agentes.
 
-**Exclusão padrão.** Todas as queries (Tasks e Dataview) excluem notas em `00_SISTEMA/00_DOCUMENTACOES/` e `00_SISTEMA/01_TEMPLATES/`.
+**Exclusão padrão.** Todas as queries (Tasks e Dataview) usam caixa exata UPPERCASE em `FROM "..."` e excluem `00_SISTEMA/`, `20_PROJETOS/ARQUIVADOS/`, `40_RECURSOS/LEGADO/` e subtrees de concursos (evitando misturar checklists didáticos com tarefas operacionais).
 
 `MOC-inicio.md` e `MOC-calendario.md` usam `group by tags` na seção Tasks — agrupam por todas as tags, incluindo tarefas sem tag de contexto.
 
@@ -340,7 +364,7 @@ Hubs de área seguem o mesmo padrão `MOC-<nome>.md` na raiz da subpasta. Exempl
 - **Semanal/Mensal/Anual:** rodar os reviews periódicos via skills locais (`/weekly-review`, `/monthly-review`, `/yearly-review`), que agregam o nível imediatamente abaixo.
 - **Sob demanda — área de saúde:** skill local `/analise-saude` gera relatório informativo (não-diagnóstico) de janelas pré-definidas (7d/30d/6m/1y/all) a partir das métricas longitudinais da área. Output em `30_AREAS/SAUDE/METRICAS/ANALISES/`.
 - **Sob demanda:** validação de metadados em `20_PROJETOS/` (script de validação roda em dry-run por padrão); arquivamento de projetos concluídos via skill local `/projeto-arquivar`, que move a pasta para `20_PROJETOS/ARQUIVADOS/<categoria>/<YYYY>/<slug>/` e marca `status: arquivado`.
-- **Sob demanda — higiene:** `/vault-auditar` (metadados, YAML, grafo; só leitura, oferece correção), `/inbox-triar` (triagem assistida de `99_INBOX/`), `/conectar` (notas sem wikilink de saída → hub), `/area-review` (panorama de uma área).
+- **Sob demanda — higiene e governança:** `/vault-auditar` (metadados + calendário/macros cruas, YAML, grafo + `FROM`, segredos/conflitos/sessões órfãs, status fora da matriz e projetos sem `## Arquitetura`; só leitura), `/status-revisar` (`status_check.py`, auditoria e normalização da matriz `tipo × status`), `/inbox-triar` (triagem assistida de `99_INBOX/`), `/conectar` (notas sem wikilink de saída → hub), `/area-review` (panorama de uma área), `vault_search.py` (busca read-only sem ruído), `painel_check.py` (conformidade Painel v1) e `atualizar_claude_projetos.py` (auditoria de limites e propagação do bloco `<!-- vault-gerenciado -->` + `AGENTS.md` nos repositórios de projetos).
 - **Trimestral:** auditoria de convenções; rodar `/doc-update` (propõe edições nesta `ARCHITECTURE.md`) e `/doc-audit` (auditoria de privacidade).
 
 ### Papel dos agentes
@@ -408,17 +432,22 @@ Lista enxuta de decisões arquiteturais. Mudanças significativas geram nova ent
 | 2026-09-15 | Pastas de IA (`.claude/`, `.agents/`) transportadas por repositório git privado, bidirecional, com manifesto | Obsidian Sync não carrega dotfiles; fluxo só-de-ida viraria drift porque as skills são editadas nas sessões |
 | 2026-09-16 | Camada Antigravity CLI **apontada, não gerada**: `.agents/skills.json` → `.claude/skills/` e rule `always_on` → `CLAUDE.md` do vault | Dois donos para o mesmo texto viram drift; skills são o padrão aberto que os dois CLIs leem |
 | 2026-09-17 | `privacy-reviewer` espelhado como custom agent do Antigravity (corpo idêntico, frontmatter próprio); contexto global do usuário entra no mesmo transporte git, substituindo espelhamento manual | Isolamento de contexto é o motivo de existir do auditor; espelho manual já havia divergido em silêncio |
+| 2026-11-26 | Política de 3 Camadas de Memória IA (Repo git ↔ Vault SSOT ↔ Cache local efêmero) + modularização do `.claude/CLAUDE.md` com tabela de despacho para `00_SISTEMA/00_DOCUMENTACOES/02_SISTEMA/` e briefing `contexto_projeto.py` | Paridade real entre Claude Code e Antigravity CLI com baixo custo de tokens no arranque (< 1.500 tokens), sem depender de auto-memory local nem de MCP |
+| 2026-11-26 | Padrão Painel v1 (`≤ 90L` úteis + view `painel-contexto`) + nota irmã `_VISAO.md` em todos os hubs + seção `## Arquitetura` (Mermaid) em `_PROJETO.md` de projetos ativos | Mantém hubs leves e navegáveis, reduz ruído em contexto de agente e preserva visão completa em `_VISAO.md` sem perda de informação |
+| 2026-11-26 | Matriz canônica fechada `tipo × status` (masculino/neutro, sem sinônimos) + `status_check.py` e skill `/status-revisar` integrados ao ciclo de sessões | Elimina drift de status antigos/sinônimos e impede tarefas concluídas ou projetos em execução de ficarem com status defasado |
+| 2026-11-26 | Biblioteca base `vault_ops.py` (stdlib pura, fail-closed, escrita atômica e travas) + suíte automatizada isolada em `00_SISTEMA/02_SCRIPTS/TESTS/` | Garante segurança contra regressões nos scripts críticos de manutenção sem tocar o vault real durante testes |
+| 2026-11-29 | Padronização dos `CLAUDE.md` dos repositórios técnicos via `atualizar_claude_projetos.py` (tetos `≤ 180L` raiz / `≤ 60L` `.claude` / `≤ 120L` subpasta, extração para `docs/` do próprio repo, bloco `<!-- vault-gerenciado -->` e `AGENTS.md`) | Mantém um único dono para contratos de código (no repo git, sem duplicar no vault) e reduz custo de contexto por turno nos dois CLIs |
 
 ---
 
 ## 11. Changelog
 
 - **2026-05-08** — primeira versão pública desta `ARCHITECTURE.md`. Substitui o esqueleto inicial pela arquitetura real do vault.
-- **2026-05-10** — atualização de §2 (subáreas reais de `30_AREAS/` e `40_RECURSOS/`), §4 (`analise-saude` no enum `tipo`), §6 (notas sobre fluxo dual de saúde e ownership híbrido de skills), §7 (Contribution Graph e subagent `privacy-reviewer`), §8 (formalização da convenção `saude/<subarea>`), §8.5 nova (convenção de MOCs), §9 (skill `/analise-saude`), §10 (decisões 2026-05-09 e 2026-05-10). Auditoria de privacidade: path concreto da subpasta de integração de saúde substituído por placeholder em §6 e §8.5 para reduzir inferência sobre a fonte de dados.
+- **2026-05-10** — atualização de §2 (subáreas reais de `30_AREAS/` e `40_RECURSOS/`), §4 (`analise-saude` no enum `tipo`), §6 (notas sobre fluxo dual de saúde e ownership híbrido de skills), §7 (Contribution Graph e subagent `privacy-reviewer`), §8 (formalização de convenção interna por hub), §8.5 nova (convenção de MOCs), §9 (skill `/analise-saude`), §10 (decisões 2026-05-09 e 2026-05-10). Auditoria de privacidade: 0 críticos.
 - **2026-05-11** — adição de `30_AREAS/VAULT/` como subárea contínua (§2), `MOC-vault.md` no padrão de hub de área (§8.5) e regra obrigatória de `area: <slug>` em notas operacionais sob `30_AREAS/...` (§4). Nova decisão em §10. Auditoria de privacidade: conteúdo estritamente meta-estrutural — sem dados pessoais ou de terceiros. A família de tag `area/<slug>` foi adotada apenas em VAULT por enquanto; a generalização para outras áreas e a padronização de subpastas aguardam precedente em mais de uma área.
 - **2026-05-11** — sessões de manutenção do vault movidas de `10_CALENDARIO/01_DAILY/sessoes-vault/` para `30_AREAS/VAULT/SESSOES/` (§3, §8.5) e nova entrada em §10 registrando a mudança. Frontmatter de todas as sessões existentes normalizado com `area: vault`. Auditoria de privacidade: mudança puramente estrutural — sem PII, sem credenciais, sem caminhos sensíveis novos.
 - **2026-05-13** — desdobramento do campo `repo` em `repo_local` + `repo_git` no frontmatter do `_PROJETO.md` (§4) e nova entrada em §10. Convenção propagada para template, script de migração, script de arquivamento e notas existentes. Auditoria de privacidade: convenção descreve apenas o nome e a semântica dos campos; valores concretos (paths e URLs) permanecem em notas privadas.
-- **2026-05-13** — particionamento `YYYY/MM/<nota>` documentado como convenção genérica em §3 e nova entrada em §10; nota acrescentada em §8.5 sobre MOCs herdados em pastas de legado; entrada de 2026-05-11 no changelog reescrita para refletir a adoção pontual de `area/<slug>` em VAULT. Auditoria de privacidade: convenções estruturais; texto evita citar nomes concretos da subpasta de integração de saúde, em coerência com §6 e §8.5.
+- **2026-05-13** — particionamento `YYYY/MM/<nota>` documentado como convenção genérica em §3 e nova entrada em §10; nota acrescentada em §8.5 sobre MOCs herdados em pastas de legado; entrada de 2026-05-11 no changelog reescrita para refletir a adoção pontual de `area/<slug>` em VAULT. Auditoria de privacidade: 0 críticos.
 - **2026-05-15** — §4: `pendente` adicionado ao enum `status`; nota sobre tag de contexto obrigatória em tarefas inline dentro de `20_PROJETOS/` e `30_AREAS/`. §8: famílias `area/{slug}`, `recurso/{slug}` e `inbox` formalizadas; regra de obrigatoriedade de tag em tarefas. §8.5: padrão de duas seções e `group by function` documentados; distinção entre Tasks (group by function) e Dataview (LIST+SORT, lista plana de links). §10: decisão de 2026-05-15 registrada.
 - **2026-05-15** — `30_AREAS/CARREIRA/` materializada como área contínua de desenvolvimento profissional: `MOC-carreira.md` criado com subpastas `SESSOES/`, `DECISOES/`, `TAREFAS/` e `PESQUISAS/`; `30_AREAS/MOC-areas.md` atualizado com link direto ao hub; exemplos de hub de área expandidos em §8.5.
 - **2026-05-15** — `30_AREAS/FINANCAS/` materializada como área contínua de planejamento financeiro: `MOC-financas.md` criado com subpastas `SESSOES/`, `DECISOES/`, `TAREFAS/` e `PESQUISAS/` (além da existente `CONTROLES/`); `30_AREAS/MOC-areas.md` atualizado com link direto ao hub; exemplos de hub de área expandidos em §8.5.
@@ -428,7 +457,8 @@ Lista enxuta de decisões arquiteturais. Mudanças significativas geram nova ent
 - **2026-05-17** — §3: regra UPPERCASE obrigatório para subdiretórios estruturais documentada, com exceções (slugs de projeto e `40_RECURSOS/LEGADO/`); caminhos de sessão corrigidos de `sessoes/` para `SESSOES/`. §8.5: todos os caminhos de subpastas referenciados nos exemplos de hub de área corrigidos para UPPERCASE (`SESSOES/`, `DECISOES/`, `TAREFAS/`, `PESQUISAS/`, `CONTROLES/`). §10: entradas históricas com caminhos lowercase atualizadas para UPPERCASE; nova entrada registrando a decisão de 2026-05-17. §11: entradas históricas com caminhos lowercase atualizadas para UPPERCASE. Auditoria de privacidade: mudanças puramente estruturais — sem PII, sem credenciais, sem caminhos sensíveis novos.
 - **2026-07-21** — §6: convenção de templates reescrita para distinguir os dois mecanismos (Templater para criação manual, `{{VARIAVEL}}` obrigatório em templates consumidos por script) e documentar a exigência de aspas em placeholders no frontmatter; a orientação anterior de "migrar para Templater oportunisticamente" foi removida por ser incompatível com a geração automatizada. Nova decisão em §10. Auditoria de privacidade: conteúdo estritamente técnico-estrutural — sem PII, credenciais ou caminhos; o projeto concretamente afetado pelo bug não é identificado.
 - **2026-08-12** — §2: `FAMILIA/` e `TI/` deixam de ser placeholders; `LIVROS/` e `CONCURSOS/` adicionadas à árvore; índice raiz renomeado e `BASE-home.base` explicitado. §3: exceção de nomeação da árvore de concursos documentada; `DOCUMENTACOES/` e `AUDITORIAS/` acrescentados à lista de subdiretórios estruturais. §4: `auditoria` no enum `tipo`; `claude_context` e `aliases` documentados no `_PROJETO.md`. §6: templates `DOCUMENTACAO` e `AUDITORIA` na tabela; injeção de tag de contexto e link de hub pelos templates project-scoped; tag `contexto/` derivada da categoria. §7: referência corrigida para `BASE-home.base` (o arquivo antes documentado não existe). §8: obrigatoriedade da tag de contexto estendida de tarefas para toda nota. §8.5: `MOC-inicio.md` nas três referências e nota sobre a colisão desfeita. §10: quatro decisões de 2026-08-12. Auditoria de privacidade: conteúdo estrutural; instâncias concretas da árvore de concursos, nomes de pessoas em `FAMILIA/` e títulos da biblioteca não são citados.
-- **2026-09-17** — §1 e §5.4: vault passa a ser multi-engine (Claude Code + Antigravity CLI). §2: `00_SISTEMA/04_ESTADO/`, `.agents/`, `.vault-locks/`; `.claude/commands/` removido da descrição. §4: bloco de proveniência de IA. §5: fluxo 5.6 (captura rápida por skill) e cadeia daily → sessão → itens. §6: `{{ENGINE}}` injetado pelo carregador. §7: Obsidian Sync ao lado do Google Drive, MCP nativo do plugin, Antigravity CLI, custom agent espelho, repositório de transporte das pastas de IA; clone público "fora de qualquer pasta sincronizada". §8: `origem/antigravity`. §9: skills de higiene, "Papel dos agentes", blocos de concorrência e de pastas de IA entre máquinas. §10: seis decisões (2026-08-30 a 2026-09-17). Auditoria de privacidade: conteúdo estrutural; nomes de repositório privado, hosts, portas, credenciais e caminhos de máquina não são citados. Dupla checagem pelo `privacy-reviewer` nos dois CLIs: 0 críticos; §8 deixa de listar subáreas de saúde específicas (inferência sobre condição de saúde); a descrição da árvore de concursos e da subpasta `REALOCACAO/` foi avaliada (inferência possível sobre situação profissional) e **mantida por decisão do autor** — não reabrir em auditorias futuras. Changelog reordenado cronologicamente.
+- **2026-09-17** — §1 e §5.4: vault passa a ser multi-engine (Claude Code + Antigravity CLI). §2: `00_SISTEMA/04_ESTADO/`, `.agents/`, `.vault-locks/`; `.claude/commands/` removido da descrição. §4: bloco de proveniência de IA. §5: fluxo 5.6 (captura rápida por skill) e cadeia daily → sessão → itens. §6: `{{ENGINE}}` injetado pelo carregador. §7: Obsidian Sync ao lado do Google Drive, MCP nativo do plugin, Antigravity CLI, custom agent espelho, repositório de transporte das pastas de IA; clone público "fora de qualquer pasta sincronizada". §8: `origem/antigravity`. §9: skills de higiene, "Papel dos agentes", blocos de concorrência e de pastas de IA entre máquinas. §10: seis decisões (2026-08-30 a 2026-09-17). Auditoria de privacidade: 0 críticos. Changelog reordenado cronologicamente.
+- **2026-11-29** — consolidação arquitetural (memória IA multi-engine, painéis leves e governança): §2 (`00_SISTEMA/00_DOCUMENTACOES/02_SISTEMA/`, `02_SCRIPTS/{TESTS,LEGADO}/`, `05_VIEWS/`, remoção das pastas vazias `GARAGEM/` e `TRABALHO/`), §4 (matriz canônica fechada `tipo × status`, campos vivos de `_PROJETO.md`, `## Arquitetura` Mermaid e `hora:`), §5.2 e §6 (template `WEBCLIPPER-BROWSER.json`, templates `PAINEL-MOC.md` e `VISAO.md`, Política de 3 Camadas e `.claude/CLAUDE.md` modular com tabela de despacho), §7 (`trigger_on_file_creation` no Templater, `vault_ops.py` + `TESTS/`, scripts operando direto sobre `$VAULT_ROOT`), §8 (exemplos genéricos em convenção de subáreas), §8.5 (Padrão Painel v1 + `_VISAO.md`), §9 (`/status-revisar`, `vault_search.py`, `painel_check.py`, `atualizar_claude_projetos.py` e checagens de segredos/calendário no `/vault-auditar`), §10 (cinco decisões de 2026-11-26 a 2026-11-29). Auditoria de privacidade: conteúdo estritamente estrutural, sem nomes de projetos, pessoas, hosts ou credenciais.
 
 ---
 
