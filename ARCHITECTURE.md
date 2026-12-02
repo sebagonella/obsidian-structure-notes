@@ -38,7 +38,7 @@ vault/
 │   │   └── LEGADO/                        # utilitários históricos de importação/correção pontual
 │   ├── 03_ANEXOS/                         # binários (Canvas, Excalidraw, PDFs, áudios)
 │   ├── 04_ESTADO/SESSOES/                 # sessões de agente ATIVAS (um JSON por sessão; auto-gerado, não editar)
-│   └── 05_VIEWS/                          # views DataviewJS reutilizáveis (ex.: painel-contexto)
+│   └── 05_VIEWS/                          # views DataviewJS reutilizáveis (painel-contexto, central-tarefas)
 ├── 10_CALENDARIO/                         # notas periódicas
 │   ├── 01_DAILY/                          # YYYY/MM/YYYY-MM-DD.md
 │   ├── 02_WEEKLY/                         # YYYY/YYYY-Www.md
@@ -51,7 +51,7 @@ vault/
 ├── 30_AREAS/                              # responsabilidades contínuas (sem data de fim)
 │   ├── CARREIRA/                          # desenvolvimento profissional contínuo
 │   │   └── CONCURSOS/                     # preparação para concursos (convenção de nomes própria — §3)
-│   ├── FAMILIA/                           # contexto familiar; subpasta por pessoa (conteúdo de terceiros — sempre privado)
+│   ├── FAMILIA/                           # contexto familiar (conteúdo de terceiros — sempre privado)
 │   ├── FINANCAS/                          # planejamento financeiro
 │   ├── HOME/                              # manutenção, reparos e organização da casa
 │   ├── SAUDE/                             # métricas, exames, rotinas, análises
@@ -62,6 +62,7 @@ vault/
 │   └── TI/                                # referências técnicas
 ├── 99_INBOX/                              # captura crua, antes da triagem
 ├── MOC-inicio.md                          # índice geral do vault
+├── TAREFAS.md                             # Central de Tarefas nativa (§8.5)
 ├── BASE-home.base                         # base do plugin Bases (§7)
 ├── .claude/                               # CLAUDE.md do vault, skills locais e subagents (Claude Code)
 ├── .agents/                               # camada do Antigravity CLI: rule always_on, skills.json, custom agents (§7)
@@ -119,7 +120,7 @@ Toda nota processada pelo Claude Code recebe ou preserva frontmatter YAML mínim
 
 ```yaml
 ---
-# valores ilustrativos
+# valores fictícios (ilustrativos)
 data: 2025-03-14
 data_atualizacao: 2025-03-14 09:30
 tipo: daily | weekly | monthly | yearly | projeto | sessao | sessao-vault |
@@ -141,7 +142,7 @@ tags: []
 | `documentacao` | `revisar`, `vigente`, `superado`, `arquivado` | `vigente` |
 | `auditoria` | `revisar`, `concluido`, `arquivado` | `concluido` |
 | `projeto` | `ideia`, `planejamento`, `execucao`, `pausado`, `concluido`, `arquivado` | `planejamento` |
-| `moc` | `vigente`, `arquivado` | `vigente` |
+| `moc` | `vigente`, `pausado`, `arquivado` | `vigente` |
 | `sessao` / `sessao-vault` | `concluido` | `concluido` |
 | `nota` / `referencia` / `webclipper` / `troubleshooting` / `poc` / `snippet` | `revisar`, `vigente`, `concluido`, `arquivado` | `revisar` |
 | `daily` / `weekly` / `monthly` / `yearly` | *(sem campo `status`)* | — |
@@ -156,7 +157,7 @@ tags: []
 - **Pesquisa:** acrescenta `notebook_id`, `fontes`.
 - **Saúde:** notas da área de saúde possuem campos numéricos para acompanhamento longitudinal (métricas físicas, sinais vitais, atividade). Os campos específicos não aparecem nesta documentação por convenção de privacidade.
 
-**Proveniência de IA.** Toda nota criada por script registra qual agente a produziu: `engine` (`claude-code`, `antigravity`, ...), `modelo` (id do modelo vivo — **vazio quando desconhecido**), `engine_versao`, `session_id` (o mesmo id do registro de sessões ativas em `00_SISTEMA/04_ESTADO/SESSOES/`) e `host` (máquina que gerou a nota). Os valores são detectados pelo carregador de templates a partir do ambiente do CLI; o modelo só existe via um cache alimentado pela statusLine do Claude Code, porque nenhum CLI o expõe em variável de ambiente. Campo vazio é proposital: melhor vazio que um chute gravado como fato. A tag `origem/<engine>` espelha `engine` e nunca é escrita fixa em template ou script.
+**Proveniência de IA.** Toda nota criada por script registra qual agente a produziu: `engine` (`claude-code`, `antigravity`, ...), `modelo` (id do modelo vivo — **vazio quando desconhecido**), `engine_versao`, `session_id` (o mesmo id do registro de sessões ativas em `00_SISTEMA/04_ESTADO/SESSOES/`) e `host` (máquina que gerou a nota). Os valores são detectados exclusivamente a partir do ambiente do processo (sem arquivos `.env`): o caminho do vault vem de `$VAULT_ROOT` ou da posição do script (fail-closed em caso de divergência), `host` vem de `$VAULT_HOST` com fallback para o hostname da máquina, e o modelo só existe via cache alimentado pela statusLine do Claude Code, porque nenhum CLI o expõe em variável de ambiente. Campo vazio é proposital: melhor vazio que um chute gravado como fato. A tag `origem/<engine>` espelha `engine` e nunca é escrita fixa em template ou script.
 
 **Princípio:** o frontmatter é a fonte de queries (Dataview, Tasks, Bases, Charts). Tags hierárquicas servem para filtragem visual; valores únicos por nota ficam no frontmatter, sem duplicação.
 
@@ -292,14 +293,14 @@ Skills `/capturar` (fato, ideia, tarefa) e `/decidir` (ADR) criam a nota já na 
 | Obsidian Sync                             | Sync do conteúdo entre dispositivos (notas, scripts, templates e pasta de configuração ativa); **não** carrega outros dotfiles; mobile usa pasta de configuração separada (`.obsidian-mobile/`) com subset enxuto de plugins; conflitos como *conflict file*, nunca merge automático (§9) |
 | Google Drive                              | Destino de backup externo e pontes de integração (fora do sync ativo do vault) |
 | Claude Code (CLI)                         | Manutenção do vault e desta documentação; skills locais em `.claude/skills/`, subagents em `.claude/agents/` |
-| Antigravity CLI                           | Segundo agente sobre o mesmo contexto: `.agents/rules/` aponta para o `CLAUDE.md` do vault, `.agents/skills.json` registra `.claude/skills/` (as skills viram slash commands), `.agents/agents/` carrega custom agents; scripts CLI operam diretamente sobre `$VAULT_ROOT` sem depender de MCP |
+| Antigravity CLI                           | Segundo agente sobre o mesmo contexto: `.agents/rules/` aponta para o `CLAUDE.md` do vault, `.agents/skills.json` registra `.claude/skills/` (as skills viram slash commands), `.agents/agents/` carrega custom agents e repositórios técnicos consomem o respectivo `CLAUDE.md` via `AGENTS.md` com inclusão `@[...]`; scripts CLI operam diretamente sobre `$VAULT_ROOT` sem depender de MCP |
 | Biblioteca base `vault_ops.py` + `TESTS/` | Núcleo Python stdlib pura (escrita atômica, travas, política fail-closed de privacidade e redação) coberto por suíte automatizada isolada em `00_SISTEMA/02_SCRIPTS/TESTS/` |
 | Subagent `privacy-reviewer`               | Auditor isolado de privacidade para conteúdo candidato a publicação; existe nos dois CLIs (subagent no Claude Code, custom agent no Antigravity) com corpo idêntico |
-| Repositório git privado (pastas de IA e configs) | Transporte entre máquinas de `.claude/`, `.agents/`, contexto global do usuário e snapshots sanitizados de configurações do Obsidian (perfis desktop e mobile, com bloqueio automático contra segredos e estado de janelas); script bidirecional com manifesto de checksums e bootstrap por máquina (§9) |
+| Repositório git privado (pastas de IA e configs) | Transporte entre máquinas de `.claude/`, `.agents/`, contexto global do usuário e snapshots sanitizados de configurações do Obsidian (perfis desktop e mobile, com bloqueio automático contra segredos e estado de janelas); script bidirecional com manifesto de checksums e bootstrap por máquina gravando variáveis em `~/.config/environment.d/` (sem `.env`, §9) |
 | NotebookLM                                | Pesquisa externa cujo resultado é consolidado como nota                |
 | GitHub (repositório público)              | Espelho de `00_SISTEMA/00_DOCUMENTACOES/01_VAULT/PUBLICO/`             |
 
-Credenciais, tokens, hosts e endpoints internos **não** aparecem nesta documentação. Configurações sensíveis vivem em `00_SISTEMA/00_DOCUMENTACOES/01_VAULT/PRIVADO/` e em variáveis de ambiente fora do vault.
+Credenciais, tokens, hosts e endpoints internos **não** aparecem nesta documentação. Configurações por máquina (`$VAULT_ROOT`, `$VAULT_HOST`, `$VAULT_IA_REPO` e o opcional `$PUBLIC_REPO`) vivem exclusivamente em variáveis de ambiente fora do vault — com fonte única em `~/.config/environment.d/vault-as-memory.conf`, carregada pelo shell via `set -a`, sem arquivos `.env` — e documentação operacional sensível vive em `00_SISTEMA/00_DOCUMENTACOES/01_VAULT/PRIVADO/`.
 
 **Espelhamento da pasta pública:** um script `rsync` (`00_SISTEMA/02_SCRIPTS/sync-publico.sh`) copia esta pasta para um clone local do repositório público, mantido **fora** do vault e fora de qualquer pasta sincronizada. O script roda obrigatoriamente em `--dry-run` antes de qualquer cópia real, e nunca executa `git commit` ou `git push` — a confirmação humana e a publicação ficam fora do script. A separação física do clone reduz risco de leak por filtro de path mal configurado em estratégias de submodule ou subtree.
 
@@ -308,13 +309,13 @@ Credenciais, tokens, hosts e endpoints internos **não** aparecem nesta document
 ## 8. Convenções de tags
 
 - Tags em **português brasileiro**, minúsculas, **sem acento**.
-- Hierarquia por `/`: `contexto/profissional`, `tipo/projeto`, `ti/python`.
+- Hierarquia por `/`: `contexto/profissional`, `tipo/projeto`, `ti/<topico>` (ex. fictício: `ti/exemplo`).
 - Famílias estabelecidas:
   - `contexto/{pessoal, profissional}`
   - `origem/{claude-code, antigravity, manual, webclipper, notebooklm, ...}` — espelha o campo `engine` quando a nota é gerada por agente
   - `tipo/{...}` — espelha o frontmatter `tipo`
   - `status/{...}` — espelha o frontmatter `status`
-  - `ti/{python, obsidian, ...}`
+  - `ti/{<linguagem>, <ferramenta>, ...}` (ex. fictício: `ti/exemplo`)
   - `pessoa/{...}`, `entidade/{...}`
   - `projeto/{slug}` — contexto de projeto (obrigatório em toda tarefa, mesmo dentro do path do projeto)
   - `area/{slug}` — contexto de área contínua (obrigatório em tarefas dentro de `30_AREAS/`)
@@ -335,6 +336,7 @@ Cada pasta de primeiro nível possui um arquivo-índice `MOC-<nome>.md` na sua r
 | MOC                                | Papel                                                      |
 |------------------------------------|------------------------------------------------------------|
 | `MOC-inicio.md` (raiz)             | Navegação geral entre os hubs de 1º nível                  |
+| `TAREFAS.md` (raiz)                | Central de Tarefas nativa (desktop/mobile, 1 clique a partir do `MOC-inicio.md`) |
 | `00_SISTEMA/MOC-sistema.md`        | Navegação dos meta-recursos (templates, scripts, docs)     |
 | `10_CALENDARIO/MOC-calendario.md`  | Atalhos para dailies/weeklies/monthlies/yearlies recentes  |
 | `20_PROJETOS/MOC-projetos.md`      | Projetos por contexto e status                             |
@@ -349,9 +351,11 @@ Hubs de área seguem o mesmo padrão `MOC-<nome>.md` na raiz da subpasta. Exempl
 1. **Hub enxuto (`painel: v1`, `≤ 90` linhas úteis descontando blocos Mermaid):** resumo de contexto, diagrama `## Arquitetura` (Mermaid, recomendado para projetos em `execucao`), bloco `## Painel` renderizado pela view reutilizável `00_SISTEMA/05_VIEWS/painel-contexto/view.js`, seção `## Foco agora` (Tasks com `limit 7`), seção `## Navegacao` com link para o `_VISAO.md` irmão e seção `## Recentes` (Dataview com `LIMIT 5`).
 2. **Nota irmã `_VISAO.md`:** concentra as queries completas de tarefas inline (`group by function` pela tag de contexto), tarefas-nota (`tipo = "tarefa"`), decisões, pesquisas, documentação e histórico, mantendo o hub principal rápido para leitura humana e barato em tokens para os agentes.
 
+**Central de Tarefas nativa (`TAREFAS.md`).** A gestão de tarefas é 100% nativa no Obsidian (sem integração externa), centralizada na nota `TAREFAS.md` da raiz e ligada em 1 clique no `MOC-inicio.md` para uso no desktop e mobile. Renderizada pela view compartilhada `00_SISTEMA/05_VIEWS/central-tarefas/view.js` (`modo: "central"` em `TAREFAS.md`; `modo: "foco"` no `MOC-inicio.md`), exibe apenas pendências ativas: projetos (`20_PROJETOS/`) com `_PROJETO.md` em `status: execucao`, áreas/subáreas (`30_AREAS/`) cuja cadeia de `MOC-*.md` esteja em `status: vigente`, itens de calendário (`10_CALENDARIO/`, respeitando filtros de tags de contexto inativo) e capturas em `99_INBOX/` — alinhada às regras de elegibilidade do `painel-contexto` e do `status_check.py`.
+
 **Exclusão padrão.** Todas as queries (Tasks e Dataview) usam caixa exata UPPERCASE em `FROM "..."` e excluem `00_SISTEMA/`, `20_PROJETOS/ARQUIVADOS/`, `40_RECURSOS/LEGADO/` e subtrees de concursos (evitando misturar checklists didáticos com tarefas operacionais).
 
-`MOC-inicio.md` e `MOC-calendario.md` usam `group by tags` na seção Tasks — agrupam por todas as tags, incluindo tarefas sem tag de contexto.
+O `MOC-inicio.md` exibe o bloco `## Foco agora` via `00_SISTEMA/05_VIEWS/central-tarefas` (`modo: "foco"`, limite 7) com atalho em 1 clique para `TAREFAS.md`; o `MOC-calendario.md` mantém `group by tags` na seção Tasks, agrupando por todas as tags inclusive tarefas sem tag de contexto.
 
 **Nome do índice raiz.** O índice geral da raiz chama-se `MOC-inicio.md`. O nome `MOC-home` fica reservado ao hub da área casa (`30_AREAS/HOME/MOC-home.md`), que o deriva da convenção `MOC-<slug-da-área>`. Os dois coexistiam com o mesmo nome até 2026-08-12, tornando `[[MOC-home]]` ambíguo — o Obsidian resolvia por proximidade, e links de área podiam cair no índice geral.
 
@@ -385,7 +389,7 @@ Mais de uma sessão pode rodar ao mesmo tempo (janelas, CLIs ou máquinas difere
 
 O Obsidian Sync ignora dotfiles fora da pasta de configuração ativa. `.claude/`, `.agents/` e o contexto global do usuário viajam por um repositório git privado, com script bidirecional que compara repo, máquina e manifesto de checksums e classifica cada arquivo (em dia / mudou no repo / mudou na máquina / conflito / só de um lado); rodar na direção errada bloqueia em vez de sobrescrever. `/vault-start` puxa e aplica; `/vault-end` captura, commita e empurra.
 
-Para as configurações do Obsidian, adota-se replicação em duas camadas: (1) Obsidian Sync com os toggles de configuração do cofre padronizados por dispositivo desktop e uma pasta de configuração separada no mobile (`.obsidian-mobile/`, com apenas os plugins essenciais leves); (2) snapshot sanitizado dos perfis desktop e mobile no mesmo repositório git privado, com allowlist explícita e bloqueio automático contra credenciais de plugins e arquivos de estado de janelas. O que é por máquina (variáveis de ambiente, credenciais locais, permissões locais, workspaces confiáveis) nunca entra no repo — scripts idempotentes de bootstrap e sincronização local cuidam dessa camada.
+Para as configurações do Obsidian, adota-se replicação em duas camadas: (1) Obsidian Sync com os toggles de configuração do cofre padronizados por dispositivo desktop e uma pasta de configuração separada no mobile (`.obsidian-mobile/`, com apenas os plugins essenciais leves); (2) snapshot sanitizado dos perfis desktop e mobile no mesmo repositório git privado, com allowlist explícita e bloqueio automático contra credenciais de plugins e arquivos de estado de janelas. O que é por máquina (variáveis de ambiente, credenciais locais, permissões locais, workspaces confiáveis) nunca entra no repo nem em arquivos `.env` dentro do vault — scripts idempotentes de bootstrap gravam a fonte única em `~/.config/environment.d/vault-as-memory.conf` (reaproveitada pelo `~/.bashrc` via `set -a`), aposentando qualquer `<vault>/.env`, enquanto a sincronização local cuida das demais camadas por dispositivo.
 
 ### Sincronização com o repositório público
 
@@ -441,6 +445,8 @@ Lista enxuta de decisões arquiteturais. Mudanças significativas geram nova ent
 | 2026-11-26 | Biblioteca base `vault_ops.py` (stdlib pura, fail-closed, escrita atômica e travas) + suíte automatizada isolada em `00_SISTEMA/02_SCRIPTS/TESTS/` | Garante segurança contra regressões nos scripts críticos de manutenção sem tocar o vault real durante testes |
 | 2026-11-29 | Padronização dos `CLAUDE.md` dos repositórios técnicos via `atualizar_claude_projetos.py` (tetos `≤ 180L` raiz / `≤ 60L` `.claude` / `≤ 120L` subpasta, extração para `docs/` do próprio repo, bloco `<!-- vault-gerenciado -->` e `AGENTS.md`) | Mantém um único dono para contratos de código (no repo git, sem duplicar no vault) e reduz custo de contexto por turno nos dois CLIs |
 | 2026-12-01 | Padronização do conjunto mínimo de plugins (Core `Daily Notes` + `Calendar`, remoção de legados/órfãos), perfil mobile isolado (`.obsidian-mobile/`) e replicação de configs em 2 camadas (Obsidian Sync + snapshot sanitizado no repo privado) | Evita drift e sobrescrita acidental de `data.json` entre máquinas desktop, mantém o mobile leve sem conflitar com plugins desktop-only e elimina segredos do histórico git |
+| 2026-12-01 | Central de Tarefas 100% nativa no Obsidian (`TAREFAS.md` + view `central-tarefas`), status `pausado` para `moc` e ausência de integrações externas de tarefas | Concentra pendências operacionais em 1 clique a partir do `MOC-inicio.md` (desktop e mobile), exibindo só projetos em `execucao`, áreas cuja cadeia de MOCs esteja `vigente`, calendário e inbox sem depender de serviços externos |
+| 2026-12-02 | Aposentadoria do `<vault>/.env`, fonte única de ambiente em `~/.config/environment.d/vault-as-memory.conf` (com `set -a` no `~/.bashrc`), resolução do vault por `$VAULT_ROOT`/posição com fail-closed e inclusão `@[...]` via `AGENTS.md` | Evita vazamento acidental de `.env` de projetos técnicos para scripts do vault, garante herança uniforme entre sessões gráficas/CLI e mantém leitura única do `CLAUDE.md` no Claude Code e Antigravity CLI |
 
 ---
 
@@ -464,6 +470,7 @@ Lista enxuta de decisões arquiteturais. Mudanças significativas geram nova ent
 - **2026-09-17** — §1 e §5.4: vault passa a ser multi-engine (Claude Code + Antigravity CLI). §2: `00_SISTEMA/04_ESTADO/`, `.agents/`, `.vault-locks/`; `.claude/commands/` removido da descrição. §4: bloco de proveniência de IA. §5: fluxo 5.6 (captura rápida por skill) e cadeia daily → sessão → itens. §6: `{{ENGINE}}` injetado pelo carregador. §7: Obsidian Sync ao lado do Google Drive, MCP nativo do plugin, Antigravity CLI, custom agent espelho, repositório de transporte das pastas de IA; clone público "fora de qualquer pasta sincronizada". §8: `origem/antigravity`. §9: skills de higiene, "Papel dos agentes", blocos de concorrência e de pastas de IA entre máquinas. §10: seis decisões (2026-08-30 a 2026-09-17). Auditoria de privacidade: 0 críticos. Changelog reordenado cronologicamente.
 - **2026-11-29** — consolidação arquitetural (memória IA multi-engine, painéis leves e governança): §2 (`00_SISTEMA/00_DOCUMENTACOES/02_SISTEMA/`, `02_SCRIPTS/{TESTS,LEGADO}/`, `05_VIEWS/`, remoção das pastas vazias `GARAGEM/` e `TRABALHO/`), §4 (matriz canônica fechada `tipo × status`, campos vivos de `_PROJETO.md`, `## Arquitetura` Mermaid e `hora:`), §5.2 e §6 (template `WEBCLIPPER-BROWSER.json`, templates `PAINEL-MOC.md` e `VISAO.md`, Política de 3 Camadas e `.claude/CLAUDE.md` modular com tabela de despacho), §7 (`trigger_on_file_creation` no Templater, `vault_ops.py` + `TESTS/`, scripts operando direto sobre `$VAULT_ROOT`), §8 (exemplos genéricos em convenção de subáreas), §8.5 (Padrão Painel v1 + `_VISAO.md`), §9 (`/status-revisar`, `vault_search.py`, `painel_check.py`, `atualizar_claude_projetos.py` e checagens de segredos/calendário no `/vault-auditar`), §10 (cinco decisões de 2026-11-26 a 2026-11-29). Auditoria de privacidade: conteúdo estritamente estrutural, sem nomes de projetos, pessoas, hosts ou credenciais.
 - **2026-12-01** — atualização de plugins, perfil mobile, saída do Google Drive como sync ativo e replicação de configurações: §4 (remoção de `Tracker`), §7 (remoção de `Tracker` e `Smart Connections`, inclusão de `Daily Notes (core) + Calendar`, `Charts`, `Spaced Repetition`, atualização de `Templater`, `Linter`, `Obsidian Sync` com `.obsidian-mobile/`, `Google Drive` como backup/pontes e repositório privado com snapshots sanitizados), §9 (replicação em 2 camadas de configurações do Obsidian) e §10 (decisão de 2026-12-01). Auditoria de privacidade: conteúdo estritamente estrutural, sem nomes de projetos, hosts, credenciais ou arquivos sensíveis.
+- **2026-12-02** — Central de Tarefas nativa, aposentadoria do `<vault>/.env`, ambiente por `environment.d` + `AGENTS.md` e padronização de exemplos públicos: §2 (`TAREFAS.md` e `central-tarefas` em `05_VIEWS/`, simplificação da descrição de `FAMILIA/`), §4 (`# valores fictícios (ilustrativos)`, `moc: pausado`, proveniência de IA exclusivamente por ambiente/posição com fail-closed), §7 (`AGENTS.md` com `@[...]`, configuração por máquina em `environment.d/vault-as-memory.conf` via `set -a` sem `.env`), §8 (exemplos fictícios genéricos para `ti/`), §8.5 (`TAREFAS.md`, view compartilhada `central-tarefas`, bloco `## Foco agora` em `MOC-inicio.md`), §9 (aposentadoria do `<vault>/.env`), §10 (decisões de 2026-12-01 sobre tarefas e 2026-12-02 sobre ambiente). Auditoria de privacidade pós-edição: `0 críticos` (menções estruturais a `CONCURSOS/` mantidas conscientemente).
 
 ---
 
